@@ -1,8 +1,8 @@
 # Product Discovery — Railway Ticket Booking System
 
-**Status:** Accepted baseline v2.0
-**Purpose:** Establish product context before technical design.
-**Scope note:** This document intentionally avoids technical architecture decisions.
+**Status:** Accepted baseline v2.0  
+**Purpose:** Establish product context before technical design.  
+**Scope note:** This document intentionally avoids technical architecture decisions.  
 **Change note:** v2.0 removes the 10-minute seat hold from MVP and defines payment-time availability confirmation with a manual refund notice.
 
 ## 1. Problem statement and target users

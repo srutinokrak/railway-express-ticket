@@ -1,8 +1,8 @@
 # Software Requirements Specification — Railway Ticket Booking System
 
-**Version:** SRS v2.0
-**Status:** Approved baseline
-**Source:** `docs/product/PRODUCT_DISCOVERY.md` v2.0
+**Version:** SRS v2.0  
+**Status:** Approved baseline  
+**Source:** `docs/product/PRODUCT_DISCOVERY.md` v2.0  
 **Scope note:** This SRS defines product behavior only. Technical architecture is intentionally excluded.
 
 ---

@@ -1,72 +1,66 @@
-# AGENTS.md — Coding Instructions
+# AGENTS.md — Railway Express Ticket
 
-Instructions for AI agents and developers working in this repository. **Product rules live in `docs/` — never invent behavior; when a requirement is unclear, ask the user.**
+> **Charter:** The approved v2 documents in `docs/` are the product. You do not design behavior — you implement it faithfully, test it, and report honestly. Where a document is silent or deferred, you stop and ask; you never fill a gap with a guess.
 
-## Read first (order matters)
+## 1. Ground truth routing
 
-1. `docs/requirement/SRS.md` — approved product baseline (v2.0). Authority for *what* the product does.
-2. `docs/product/PRODUCT_DISCOVERY.md` — context, personas, MVP boundaries.
-3. `docs/business-rules.md` — booking states, payment, concurrency.
-4. `docs/openapi.yaml` — the API contract. Change it in the same commit as the code.
-5. Relevant design doc: `docs/tech-stack.md`, `docs/architecture.md`, `docs/database-design.md`, `docs/ui-ux.md`, `docs/security-plan.md`, `docs/development-roadmap.md`.
+| I need to know… | Read | Rule |
+|---|---|---|
+| What must the product do? | `requirements/SRS.md`, `requirements/USE_CASES.md`, `requirements/ACCEPTANCE_CRITERIA.md`, `domain/BUSINESS_RULES.md` | Behavior comes verbatim from these — no reinterpretation |
+| Is this already decided? | `architecture/ADR/README.md` | Accepted ADRs supersede older v1 proposals |
+| What is the HTTP contract? | `api/API_DESIGN.md`, `api/openapi.yaml` | Contract-first: code and spec change in the same commit |
+| How is MongoDB shaped? | `database/DATABASE_DESIGN.md`, `COLLECTION_SCHEMAS.md`, `TRANSACTION_STRATEGY.md`, `INDEX_STRATEGY.md` | Follow the strategy docs exactly |
+| What is in/out of scope? | `product/PRODUCT_DISCOVERY.md`, `planning/*` | Deferred stays deferred |
 
-## Project facts (do not re-litigate)
+Known quirk: `ADR-0001-modular-monolith.md` carries a stale filename — the ADR actually approves **separate client/server deployments**.
 
-- Stack: TypeScript, Node.js LTS, Express, MongoDB Atlas (Mongoose), Next.js (App Router), npm workspaces (`server/`, `client/`).
-- Roles: `passenger | operator | admin` (Guest = unauthenticated state only).
-- Capacity: **100 tickets per train per departure date**, fixed, never editable. Remaining = `100 − confirmedCount`.
-- Payment: **SSLCommerz**; confirm only after server-side verified success **and** atomic capacity check. States: `pending_payment → confirmed | paid_unconfirmed | payment_failed` (terminal).
-- Exact refund message (never alter a character): `Ticket is not available anymore. Your money will be refunded in 48 hours.`
-- Out of scope — do **not** build: cancellation, refunds, waitlists, seat numbers/classes, seat holds, capacity editing, manual staff bookings, automatic refunds.
-- Currency: integer BDT (`৳`). Times: `Asia/Dhaka`; dates stored `YYYY-MM-DD`, times `HH:mm`.
-- Email: booking confirmation only, sent after `CONFIRMED`; failure = log only.
+**Open items need an owner before they may become behavior:** `AMB-*`, `DAMB-001`, `PLAN-D-01..12`, and the missing `TEST_STRATEGY.md` (owned by task T-028). Entry point: M0 in `planning/MILESTONES.md`.
 
-## Structure & naming
+## 2. Repo shape
 
 ```
-server/src/
-  config/  db/  middleware/  modules/<name>/{routes,controller,service,schema}/  email/  lib/
-client/
-  app/<route>/page.tsx  components/<Name>.tsx  lib/{api.ts,types.ts}
+web/        Next.js + TypeScript + shadcn/Tailwind  → Vercel project 1
+api/        TypeScript API, surface /api/v1          → Vercel project 2
+            Better Auth owns /api/auth/* (MongoDB adapter)
+docs/       approved v2 baseline — source of truth
+.opencode/  agent workspace;  skill locks in skills-lock.json
 ```
 
-- Files: `kebab-case.ts` for code, `PascalCase.tsx` for components, docs are `SCREAMING_SNAKE.md` only for the two baseline files.
-- One module = routes (path wiring) → controller (HTTP concerns) → service (business rules). No business logic in controllers or components.
-- IDs: MongoDB `ObjectId` in DB, exposed as string `id` in API responses.
-- Env access only via `server/src/config/env.ts`.
+- `api/src/**` and `web/src/**` are `.gitkeep` scaffolding. There are **no manifests, lockfiles, CI, tests, or runnable commands** — never invent a command or claim a check passed.
+- The **backend framework is not yet selected** (`api/API_DESIGN.md`); choosing one is a stop-and-ask item (§6).
+- Server layering is mandatory: **handler → one application service → domain module → repository/adapter**. Modules: `identity`, `catalog`, `availability`, `booking`, `payment`, `notification`, `admin`, `platform`. Domain modules import no UI and no provider SDKs; all MongoDB access lives in repositories.
+- Prefer same-origin `/api/*` rewrites on Vercel to reduce CORS/cookie complexity (ADR-0001).
 
-## TypeScript
+## 3. Booking & payment invariants (never violate)
 
-- Strict mode; no `any` without justification; no unchecked `as` casts.
-- Zod at every boundary (env, request body/query). Mongoose schemas mirror the Zod rules.
-- Shared response/error shapes come from `docs/openapi.yaml` — keep types in sync.
+1. `trains.confirmedCount` is the **only** counter. Remaining seats = `capacity − confirmedCount`, derived at read time. Availability is advisory: never cached, never a reservation, no holds.
+2. Increment happens **only** inside the payment-success transaction and **only** while `confirmedCount + quantity ≤ capacity` — the guard lives in the update filter, not in a preceding read (`database/TRANSACTION_STRATEGY.md`).
+3. Only provider-reported success changes state. Non-success statuses → logged `NO_OP`. Duplicate or unknown transaction ids → logged no-op. Side effects (email, confirmation responses) run **after commit only**.
+4. The paid-but-unconfirmed notice is one approved constant from `domain/BUSINESS_RULES.md` (BINV-010 / UC-008): “Ticket is not available anymore. Your money will be refunded in 48 hours.” Never paraphrase it; never store it as database text.
+5. Idempotency is structural: documented unique indexes/keys plus bounded retry — replayed callbacks must be harmless.
 
-## Errors & logging
+## 4. Identity & permissions
 
-- API error shape: `{ error: { code, message, details? } }` (see OpenAPI).
-- Status codes: 400 validation, 401 unauth, 403 forbidden (PERM matrix), 404 not found, 409 conflict, 422 semantic (e.g. name-count mismatch), 429 rate limit.
-- Throw typed `AppError`s; the global handler serializes. Stack traces to logs only, never responses.
-- Logging: `pino`. Never log passwords, hashes, cookies, tokens, or API keys.
+- Derive `userId` and role **from the session, never from the request**; enforce the approved permission matrix server-side.
+- Reject any client-supplied `role`, `status`, `capacity`, `confirmedCount`, `bookingReference`.
+- A passenger can never read another passenger's booking.
 
-## Security (summary — details in `docs/security-plan.md`)
+## 5. Never build (deferred MVP behavior)
 
-- Deny-by-default RBAC middleware; role from verified JWT only, never from body.
-- Whitelisted DTOs — never mass-assign `status`, `role`, `capacity`, `reference`, `totalAmount`.
-- Card data never enters our system. Gateway callbacks are untrusted until validation-API verified.
-- No secrets in git; `.env.example` placeholders only.
+seat holds · capacity edits · cancellation · any refund flow, refund status, or admin exception view · waitlist · seat numbers/classes · per-user purchase limits · staff-created/amended bookings · Redis/caches · background jobs · email retry/outbox · TTL/audit collections
 
-## Testing
+*(Refs: `product/PRODUCT_DISCOVERY.md`, `architecture/SYSTEM_ARCHITECTURE.md` AD-006/AD-010, ADR-0008.)*
 
-- Runner: Vitest + Supertest (`server/tests/`), Playwright for critical e2e.
-- Every roadmap task ships with its listed tests; the **concurrency test (oversell guard)** must stay green.
-- Commands (root): `npm run dev`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e`.
+## 6. Stop and ask
 
-## Git
+- Architecture changes, new dependencies, framework/tooling setup.
+- Destructive operations (drops, purges, force-push).
+- Any temptation to encode an open item (§1) as if it were decided.
 
-- Trunk-based: small commits, Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
-- One concern per commit; docs change in the same commit as the behavior they describe.
-- Never commit `.env*`, secrets, or build output. No force-push to shared branches.
+## 7. Definition of done
 
-## Definition of done (any task)
-
-1. AC from `docs/development-roadmap.md` met. 2. Tests added/passing. 3. `lint` + `typecheck` + `test` green. 4. `docs/openapi.yaml` updated if the API changed. 5. No out-of-scope features. 6. Report: what changed, what remains.
+1. Maps to an explicit acceptance criterion in `requirements/ACCEPTANCE_CRITERIA.md`.
+2. Focused tests included — none written for deferred behavior.
+3. `api/openapi.yaml` updated in the same change if the contract moved.
+4. lint / typecheck / test green once the toolchain exists — until then, say it doesn't exist.
+5. Report: what changed · what was verified · what remains — no more than was asked for.
