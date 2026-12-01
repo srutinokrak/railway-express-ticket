@@ -1,10 +1,13 @@
 import express from 'express';
 
-const router = express.Router({ caseSensitive: true, strict: true });
+export const availabilityRouter = express.Router();
 
-router.get('/events', (req, res) => {
-  res.send('events');
+availabilityRouter.get('/', (req, res) => {
+  res.send('server is available and coming by rail road');
 });
 
+availabilityRouter.get('/events', (req, res) => {
+   res.send({message: 'tom tom'})
+})
+
 // mount the router on an app
-app.use('/calendar', router);
