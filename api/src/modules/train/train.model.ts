@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 
 export interface Train {
-  _id: ObjectId;
+  _id: string;
   name: string;
   number: string;
   origin: string;
@@ -18,6 +18,6 @@ export interface Train {
   capacity: 100;
   confirmedCount: number;
 
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: string;
+  updatedAt: string;
 }
