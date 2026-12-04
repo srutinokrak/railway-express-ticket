@@ -1,5 +1,6 @@
     
 import { ObjectId, Long } from "mongodb";
+import { db } from "../../config/db.ts";
 
 export type PaymentProvider = "SSLCOMMERZ";
 
@@ -22,3 +23,5 @@ export interface Payment {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export const paymentCollection = db .collection<Payment>('payments');
