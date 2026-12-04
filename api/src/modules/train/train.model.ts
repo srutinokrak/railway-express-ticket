@@ -23,4 +23,4 @@ export interface Train {
   updatedAt: string;
 }
 
-const trainCollection = db.collection('trains');
+export const trainCollection = db.collection<Train>('trains');
