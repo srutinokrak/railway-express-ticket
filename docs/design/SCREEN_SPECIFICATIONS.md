@@ -120,7 +120,7 @@ flowchart LR
 | Purpose | Create a passenger account. |
 | Audience | Guest |
 | Entry points | SCR-004 |
-| Primary content | Passenger account fields including email. Exact field set deferred under AMB-006. |
+| Primary content | Name, email, and password fields. Exact validation rules remain deferred under AMB-006. |
 | User actions | Provide fields; submit. |
 | System response | Creates passenger account and signs user in. |
 | Success state | Passenger can continue booking. |
