@@ -217,7 +217,10 @@ export default function DashboardLayout({
               <ul className="mt-2 space-y-1">
                 {section.links.map((item) => {
                   const Icon = item.icon
-                  const active = pathname === item.href
+                  const active =
+                    pathname === item.href ||
+                    (item.href !== "/dashboard" &&
+                      pathname.startsWith(`${item.href}/`))
 
                   return (
                     <li key={item.href}>
