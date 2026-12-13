@@ -1,26 +1,58 @@
-import { ObjectId } from "mongodb";
-import { db } from "../../config/db.ts";
-
-export interface Train {
-  _id: string;
-  name: string;
-  number: string;
-  origin: string;
-  destination: string;
-  departureTime: string;
-  arrivalTime: string;
-  timezone: "Asia/Dhaka";
-
-  fare: {
-    amountMinor: number;
-    currency: "BDT";
-  };
-
-  capacity: 100;
-  confirmedCount: number;
-
-  createdAt: string;
-  updatedAt: string;
+export interface TrainFare {
+  amountMinor: number
+  currency: "BDT"
 }
 
-export const trainCollection = db.collection<Train>('trains');
+export interface TrainFields {
+  name: string
+  number: string
+  origin: string
+  destination: string
+  departureTime: string
+  arrivalTime: string
+  fare: TrainFare
+}
+
+export interface Train extends TrainFields {
+  id: string
+  timezone: "Asia/Dhaka"
+  capacity: 100
+  confirmedCount: number
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type NewTrain = TrainFields & {
+  timezone: "Asia/Dhaka"
+  capacity: 100
+  confirmedCount: 0
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type TrainChanges = Partial<TrainFields>
+
+export interface TrainRepository {
+  listAllTrains(): Promise<Train[]>
+  findTrainById(id: string): Promise<Train | null>
+  insertTrain(train: NewTrain): Promise<Train>
+  updateTrain(
+    id: string,
+    changes: TrainChanges,
+    updatedAt: Date
+  ): Promise<Train | null>
+}
+
+export function createTrainRecord(
+  fields: TrainFields,
+  now: Date
+): NewTrain {
+  return {
+    ...fields,
+    timezone: "Asia/Dhaka",
+    capacity: 100,
+    confirmedCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  }
+}

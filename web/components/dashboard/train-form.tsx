@@ -11,11 +11,76 @@ const inputClassName =
   "h-11 rounded-sm border-[#cfd5df] bg-white text-[#24334b] focus-visible:border-[#4b78aa] focus-visible:ring-[#4b78aa]/30"
 
 export default function TrainForm() {
-  const [notice, setNotice] = useState("")
+  const [feedback, setFeedback] = useState<{
+    type: "error" | "success"
+    message: string
+  } | null>(null)
+  const [saving, setSaving] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setNotice("All required details are filled. No train has been saved.")
+    setFeedback(null)
+
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const amountMinor = toMinorUnits(values.get("fare"))
+
+    if (amountMinor === null) {
+      setFeedback({
+        type: "error",
+        message: "Enter a fare with no more than two decimal places.",
+      })
+      return
+    }
+
+    const train = {
+      name: String(values.get("name") ?? ""),
+      number: String(values.get("number") ?? ""),
+      origin: String(values.get("origin") ?? ""),
+      destination: String(values.get("destination") ?? ""),
+      departureTime: String(values.get("departureTime") ?? ""),
+      arrivalTime: String(values.get("arrivalTime") ?? ""),
+      fare: { amountMinor, currency: "BDT" },
+    }
+
+    setSaving(true)
+
+    try {
+      const response = await fetch("/api/v1/trains", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(train),
+      })
+      const body: unknown = await response.json().catch(() => null)
+
+      if (!response.ok) {
+        throw new Error(
+          apiErrorMessage(body) ?? "Could not save this train."
+        )
+      }
+
+      if (!isRecord(body) || typeof body.id !== "string") {
+        throw new Error("The server returned an invalid train.")
+      }
+
+      setFeedback({
+        type: "success",
+        message: "Train saved.",
+      })
+      form.reset()
+    } catch (error) {
+      setFeedback({
+        type: "error",
+        message:
+          error instanceof Error ? error.message : "Could not save this train.",
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -30,7 +95,7 @@ export default function TrainForm() {
 
       <form
         onSubmit={handleSubmit}
-        onChange={() => setNotice("")}
+        onChange={() => setFeedback(null)}
         className="mt-8 border border-[#e0e4ea] bg-white"
       >
         <section
@@ -55,15 +120,28 @@ export default function TrainForm() {
           </div>
 
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
-            <div className="sm:col-span-2">
+            <div>
               <Label htmlFor="train-name" className="mb-2 text-[#33445f]">
-                Train name or number
+                Train name
               </Label>
               <Input
                 id="train-name"
-                name="trainName"
+                name="name"
                 autoComplete="off"
-                placeholder="e.g. Subarna Express 701"
+                placeholder="e.g. Subarna Express"
+                required
+                className={inputClassName}
+              />
+            </div>
+            <div>
+              <Label htmlFor="train-number" className="mb-2 text-[#33445f]">
+                Train number
+              </Label>
+              <Input
+                id="train-number"
+                name="number"
+                autoComplete="off"
+                placeholder="e.g. 701"
                 required
                 className={inputClassName}
               />
@@ -140,7 +218,8 @@ export default function TrainForm() {
                 id="fare"
                 name="fare"
                 type="number"
-                step="any"
+                min="0"
+                step="0.01"
                 inputMode="decimal"
                 placeholder="0.00"
                 required
@@ -156,22 +235,53 @@ export default function TrainForm() {
           </p>
           <Button
             type="submit"
+            disabled={saving}
             className="h-10 rounded-sm bg-[#17243c] px-5 text-white hover:bg-[#263753]"
           >
-            Check required fields
+            {saving ? "Saving..." : "Save train"}
           </Button>
         </div>
       </form>
 
-      {notice ? (
+      {feedback ? (
         <p
-          role="status"
+          role={feedback.type === "error" ? "alert" : "status"}
           aria-live="polite"
-          className="mt-4 border border-[#d4dfa4] bg-[#f7f9ed] px-4 py-3 text-sm text-[#435322]"
+          className={`mt-4 border px-4 py-3 text-sm ${
+            feedback.type === "error"
+              ? "border-red-200 bg-red-50 text-red-800"
+              : "border-[#d4dfa4] bg-[#f7f9ed] text-[#435322]"
+          }`}
         >
-          {notice} Database saving is not connected yet.
+          {feedback.message}
         </p>
       ) : null}
     </div>
   )
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
+function apiErrorMessage(body: unknown) {
+  if (!isRecord(body) || !isRecord(body.error)) {
+    return null
+  }
+
+  return typeof body.error.message === "string" ? body.error.message : null
+}
+
+function toMinorUnits(value: FormDataEntryValue | null) {
+  if (typeof value !== "string") {
+    return null
+  }
+
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim())
+  if (!match) {
+    return null
+  }
+
+  const amountMinor = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"))
+  return Number.isSafeInteger(amountMinor) ? amountMinor : null
 }
