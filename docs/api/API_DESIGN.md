@@ -87,6 +87,7 @@ Full URLs in examples therefore look like `GET /api/v1/trains`.
 | `GET /bookings/{bookingId}` | No | Own only | Any | Any | No |
 | `POST /trains` | No | No | Yes | Yes | No |
 | `PATCH /trains/{trainId}` | No | No | Yes | Yes | No |
+| `GET /admin/users` | No | No | No | Yes | No |
 | `POST /admin/users` | No | No | No | Yes | No |
 | `PATCH /admin/users/{userId}/role` | No | No | No | Yes | No |
 | `POST /payments/sslcommerz/ipn` | No | No | No | No | Verified provider |
@@ -108,7 +109,7 @@ Unauthorized session requests return `401 UNAUTHENTICATED`; authenticated but in
 
 - Request and response bodies: `application/json; charset=utf-8`.
 - Exception: SSLCommerz notification endpoints accept `application/x-www-form-urlencoded` (and JSON if the integration is configured that way). The server parses both; verification uses provider hash fields.
-- Single-object responses use the object directly. Collection responses use the pagination envelope in section 5.5.
+- Single-object responses use the object directly. Collection responses use the pagination envelope in section 5.5, except the Admin user list, which returns all users in a `{ "data": [...] }` envelope.
 - Timestamps are ISO 8601 UTC strings in responses. User-facing train times are rendered in Asia/Dhaka by the client from the stored local-time strings; the API does not invent display formatting.
 - Money is represented as `{ "amountMinor": 170000, "currency": "BDT" }`. Integer minor units avoid floating point; display formatting is deferred under AMB-012.
 
@@ -340,6 +341,26 @@ Operator/Admin create a train. Request:
 Operator/Admin update schedule fields and fare only. `capacity` and `confirmedCount` are server-owned; supplying either returns `403 CAPACITY_CHANGE_FORBIDDEN`. At least one allowed field is required. Confirmed bookings are not affected by later train edits because they store their own paid amount and details.
 
 ### 6.4 Admin user and role management — `identity` and `admin` modules
+
+#### `GET /api/v1/admin/users`
+
+Admin lists all accounts. The response includes only each user's id, name, email, role, and image; it does not include credentials. This list is not paginated.
+
+Response `200`:
+
+```json
+{
+  "data": [
+    {
+      "id": "user-id",
+      "name": "Passenger",
+      "email": "passenger@example.com",
+      "role": "PASSENGER",
+      "image": null
+    }
+  ]
+}
+```
 
 #### `POST /api/v1/admin/users`
 

@@ -401,6 +401,28 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   /admin/users:
+    get:
+      tags: [Admin]
+      operationId: listAdminUsers
+      summary: List user accounts (Admin only)
+      description: Returns all users without pagination. Credentials are excluded.
+      x-module: identity
+      responses:
+        '200':
+          description: User accounts
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUsersResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags: [Admin]
       operationId: createAdminUser
@@ -463,7 +485,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AdminUserResponse'
+                $ref: '#/components/schemas/AdminUserEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1148,6 +1170,36 @@ components:
           format: email
         role:
           $ref: '#/components/schemas/Role'
+    AdminUser:
+      type: object
+      required: [id, name, email, role, image]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        image:
+          type: string
+          nullable: true
+    AdminUserEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AdminUser'
+    AdminUsersResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'
     SslcommerzNotification:
       type: object
       description: |
