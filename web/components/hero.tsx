@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { ArrowLeftRight, ChevronDown } from "lucide-react"
 
@@ -200,13 +201,13 @@ export default function Hero() {
               </span>
             </div>
 
-            <button
-              type="submit"
+            <Link
+              href="/search"
               className="mt-1 flex h-11 items-center justify-center gap-2 rounded-md bg-[#08704b] px-5 text-[13px] font-semibold text-white outline-none transition-colors hover:bg-[#075c3f] focus-visible:ring-2 focus-visible:ring-[#08704b] focus-visible:ring-offset-2 sm:col-span-2 lg:col-span-1 lg:mt-0"
             >
               Search trains
               <span aria-hidden="true">→</span>
-            </button>
+            </Link>
           </div>
         </form>
       </div>
