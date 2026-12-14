@@ -5,8 +5,15 @@ import type {
   NewTrain,
   Train,
   TrainChanges,
+  TrainFare,
   TrainRepository,
 } from "./train.model.ts"
+
+interface TrainFareDocument {
+  amountMinor?: unknown
+  amountInMinor?: unknown
+  currency?: unknown
+}
 
 interface TrainDocument extends Document {
   _id: ObjectId
@@ -17,14 +24,36 @@ interface TrainDocument extends Document {
   departureTime: string
   arrivalTime: string
   timezone: "Asia/Dhaka"
-  fare: { amountMinor: number; currency: "BDT" }
+  fare: TrainFareDocument
   capacity: 100
   confirmedCount: number
-  createdAt: Date
-  updatedAt: Date
+  createdAt: Date | string
+  updatedAt: Date | string
 }
 
 const trainCollection = db.collection<TrainDocument>("trains")
+
+function toDate(value: Date | string): Date {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Train record contains an invalid timestamp.")
+  }
+  return date
+}
+
+function toFare(fare: TrainFareDocument): TrainFare {
+  const amountMinor = fare.amountMinor ?? fare.amountInMinor
+  if (
+    typeof amountMinor !== "number" ||
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor < 0 ||
+    fare.currency !== "BDT"
+  ) {
+    throw new Error("Train record contains an invalid fare.")
+  }
+
+  return { amountMinor, currency: "BDT" }
+}
 
 function toTrain(document: TrainDocument): Train {
   return {
@@ -36,11 +65,11 @@ function toTrain(document: TrainDocument): Train {
     departureTime: document.departureTime,
     arrivalTime: document.arrivalTime,
     timezone: document.timezone,
-    fare: document.fare,
+    fare: toFare(document.fare),
     capacity: document.capacity,
     confirmedCount: document.confirmedCount,
-    createdAt: document.createdAt,
-    updatedAt: document.updatedAt,
+    createdAt: toDate(document.createdAt),
+    updatedAt: toDate(document.updatedAt),
   }
 }
 
