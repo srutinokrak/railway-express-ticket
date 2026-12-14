@@ -32,8 +32,13 @@ export type NewTrain = TrainFields & {
 
 export type TrainChanges = Partial<TrainFields>
 
+export interface TrainRouteFilter {
+  origin?: string
+  destination?: string
+}
+
 export interface TrainRepository {
-  listAllTrains(): Promise<Train[]>
+  listAllTrains(filter?: TrainRouteFilter): Promise<Train[]>
   findTrainById(id: string): Promise<Train | null>
   insertTrain(train: NewTrain): Promise<Train>
   updateTrain(

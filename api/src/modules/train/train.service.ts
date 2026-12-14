@@ -5,6 +5,7 @@ import {
   type TrainChanges,
   type TrainFields,
   type TrainRepository,
+  type TrainRouteFilter,
 } from "./train.model.ts"
 
 export function createTrainApplicationService(
@@ -12,8 +13,8 @@ export function createTrainApplicationService(
   now: () => Date = () => new Date()
 ) {
   return {
-    listPublicTrains(): Promise<Train[]> {
-      return repository.listAllTrains()
+    listPublicTrains(filter?: TrainRouteFilter): Promise<Train[]> {
+      return repository.listAllTrains(filter)
     },
 
     readTrain(id: string): Promise<Train | null> {

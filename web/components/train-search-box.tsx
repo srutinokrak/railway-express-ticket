@@ -41,6 +41,7 @@ function StationField({
           onChange={(event) => onChange(event.target.value)}
           className={selectClass}
         >
+          <option value="">Any station</option>
           {STATIONS.map((item) => (
             <option key={item.name} value={item.name}>
               {item.name}
@@ -53,7 +54,7 @@ function StationField({
         />
       </div>
       <span className="block text-[10px] leading-4 text-[#7b847f]">
-        {station?.detail}
+        {station?.detail ?? "Any station"}
       </span>
     </div>
   )
@@ -74,12 +75,16 @@ export default function TrainSearchBox({
   }
 }) {
   const [from, setFrom] = useState(
-    STATIONS.find((station) => station.name === initialSearch.from)?.name ??
-      "Dhaka"
+    initialSearch.from === ""
+      ? ""
+      : (STATIONS.find((station) => station.name === initialSearch.from)?.name ??
+          "Dhaka")
   )
   const [to, setTo] = useState(
-    STATIONS.find((station) => station.name === initialSearch.to)?.name ??
-      "Sylhet"
+    initialSearch.to === ""
+      ? ""
+      : (STATIONS.find((station) => station.name === initialSearch.to)?.name ??
+          "Sylhet")
   )
   const journeyDateRef = useRef<HTMLInputElement>(null)
   const passengers = ["1", "2", "3", "4"].includes(

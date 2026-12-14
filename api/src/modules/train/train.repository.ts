@@ -1,4 +1,4 @@
-import { ObjectId, type Document } from "mongodb"
+import { ObjectId, type Document, type Filter } from "mongodb"
 
 import { db } from "../../config/db.ts"
 import type {
@@ -7,6 +7,7 @@ import type {
   TrainChanges,
   TrainFare,
   TrainRepository,
+  TrainRouteFilter,
 } from "./train.model.ts"
 
 interface TrainFareDocument {
@@ -32,6 +33,11 @@ interface TrainDocument extends Document {
 }
 
 const trainCollection = db.collection<TrainDocument>("trains")
+
+function exactMatch(value: string) {
+  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return { $regex: `^${escaped}$`, $options: "i" }
+}
 
 function toDate(value: Date | string): Date {
   const date = value instanceof Date ? value : new Date(value)
@@ -74,9 +80,17 @@ function toTrain(document: TrainDocument): Train {
 }
 
 export const trainRepository: TrainRepository = {
-  async listAllTrains() {
+  async listAllTrains(filter?: TrainRouteFilter) {
+    const query: Filter<TrainDocument> = {}
+    if (filter?.origin) {
+      query.origin = exactMatch(filter.origin)
+    }
+    if (filter?.destination) {
+      query.destination = exactMatch(filter.destination)
+    }
+
     const documents = await trainCollection
-      .find({})
+      .find(query)
       .sort({ createdAt: -1 })
       .toArray()
     return documents.map(toTrain)

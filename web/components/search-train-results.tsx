@@ -1,7 +1,8 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useState } from "react"
-import { RefreshCw, TrainFront } from "lucide-react"
+import { ArrowRight, RefreshCw, TrainFront } from "lucide-react"
 
 type Train = {
   id: string
@@ -75,7 +76,17 @@ const fareFormatter = new Intl.NumberFormat("en-BD", {
   maximumFractionDigits: 2,
 })
 
-export default function SearchTrainResults() {
+export default function SearchTrainResults({
+  origin,
+  destination,
+  journeyDate,
+  passengers,
+}: {
+  origin: string
+  destination: string
+  journeyDate?: string
+  passengers?: string
+}) {
   const [requestNumber, setRequestNumber] = useState(0)
   const [request, setRequest] = useState<RequestState>({ status: "loading" })
 
@@ -86,13 +97,20 @@ export default function SearchTrainResults() {
       setRequest({ status: "loading" })
 
       try {
-        const response = await fetch("/api/v1/trains", {
-          method: "GET",
-          credentials: "same-origin",
-          cache: "no-store",
-          headers: { accept: "application/json" },
-          signal: controller.signal,
-        })
+        const query = new URLSearchParams()
+        if (origin) query.set("origin", origin)
+        if (destination) query.set("destination", destination)
+        const queryString = query.toString()
+        const response = await fetch(
+          `/api/v1/trains${queryString ? `?${queryString}` : ""}`,
+          {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { accept: "application/json" },
+            signal: controller.signal,
+          }
+        )
         const body: unknown = await response.json()
 
         if (!response.ok) {
@@ -117,7 +135,26 @@ export default function SearchTrainResults() {
 
     void loadTrains()
     return () => controller.abort()
-  }, [requestNumber])
+  }, [requestNumber, origin, destination])
+
+  const routeDescription =
+    origin && destination
+      ? `from ${origin} to ${destination}`
+      : origin
+        ? `from ${origin} to any station`
+        : destination
+          ? `from any station to ${destination}`
+          : "across all routes"
+
+  function detailHref(trainId: string) {
+    const params = new URLSearchParams()
+    if (origin) params.set("from", origin)
+    if (destination) params.set("to", destination)
+    if (journeyDate) params.set("journeyDate", journeyDate)
+    if (passengers) params.set("passengers", passengers)
+    const queryString = params.toString()
+    return `/search/${encodeURIComponent(trainId)}${queryString ? `?${queryString}` : ""}`
+  }
 
   return (
     <section
@@ -137,7 +174,7 @@ export default function SearchTrainResults() {
             {request.status === "loading"
               ? "Loading trains..."
               : request.status === "success"
-                ? `${request.trains.length} trains`
+                ? `${request.trains.length} trains ${routeDescription}`
                 : "Train count unavailable"}
           </p>
         </div>
@@ -193,6 +230,9 @@ export default function SearchTrainResults() {
                 <th scope="col" className="px-5 py-3 font-medium">
                   Seats left
                 </th>
+                <th scope="col" className="px-5 py-3 font-medium">
+                  Select
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -224,6 +264,15 @@ export default function SearchTrainResults() {
                   </td>
                   <td className="px-5 py-4 tabular-nums">
                     {train.remainingSeats}
+                  </td>
+                  <td className="px-5 py-4">
+                    <Link
+                      href={detailHref(train.id)}
+                      className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-sm bg-[#08704b] px-3 text-xs font-semibold text-white outline-none hover:bg-[#075c3f] focus-visible:ring-2 focus-visible:ring-[#08704b] focus-visible:ring-offset-2"
+                    >
+                      Select train
+                      <ArrowRight aria-hidden="true" className="size-3.5" />
+                    </Link>
                   </td>
                 </tr>
               ))}

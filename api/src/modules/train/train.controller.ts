@@ -30,6 +30,15 @@ const updateTrainSchema = trainFieldsSchema
   .refine((fields) => Object.keys(fields).length > 0)
 
 const trainIdSchema = z.string().regex(/^[a-f\d]{24}$/i)
+const optionalStationQuerySchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => value || undefined)
+const trainSearchQuerySchema = z.object({
+  origin: optionalStationQuerySchema,
+  destination: optionalStationQuerySchema,
+})
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
@@ -78,9 +87,29 @@ function sendInternalError(
   console.error(`Train ${operation} failed (${requestId}).`, error)
 }
 
-async function getAllTrains(_request: Request, response: Response) {
+async function getAllTrains(request: Request, response: Response) {
+  const query = trainSearchQuerySchema.safeParse(request.query)
+  if (!query.success) {
+    sendError(
+      response,
+      400,
+      "VALIDATION_ERROR",
+      "Origin and destination must be non-empty strings.",
+      requestIssues(query.error)
+    )
+    return
+  }
+
+  const { origin, destination } = query.data
   try {
-    const trains = await trainService.listPublicTrains()
+    const trains = await trainService.listPublicTrains(
+      origin || destination
+        ? {
+            ...(origin ? { origin } : {}),
+            ...(destination ? { destination } : {}),
+          }
+        : undefined
+    )
     sendData(response, 200, { data: trains.map(trainResponse) })
   } catch (error) {
     sendInternalError(response, "Could not load trains.", "list", error)

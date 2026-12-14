@@ -7,6 +7,7 @@ import type {
   TrainChanges,
   TrainFields,
   TrainRepository,
+  TrainRouteFilter,
 } from "../../modules/train/train.model.ts"
 
 const fields: TrainFields = {
@@ -21,6 +22,7 @@ const fields: TrainFields = {
 
 function createRepository(): TrainRepository & {
   created: NewTrain | null
+  listFilter: TrainRouteFilter | undefined
   updated: {
     id: string
     changes: TrainChanges
@@ -29,8 +31,10 @@ function createRepository(): TrainRepository & {
 } {
   return {
     created: null,
+    listFilter: undefined,
     updated: null,
-    async listAllTrains() {
+    async listAllTrains(filter) {
+      this.listFilter = filter
       return []
     },
     async findTrainById() {
@@ -48,6 +52,27 @@ function createRepository(): TrainRepository & {
 }
 
 describe("train application service", () => {
+  it("passes the selected route to the train repository", async () => {
+    const repository = createRepository()
+    const service = createTrainApplicationService(repository)
+    const filter = { origin: "Dhaka", destination: "Sylhet" }
+
+    await service.listPublicTrains(filter)
+
+    assert.deepEqual(repository.listFilter, filter)
+  })
+
+  it("passes a single selected station as a partial route filter", async () => {
+    for (const filter of [{ origin: "Dhaka" }, { destination: "Sylhet" }]) {
+      const repository = createRepository()
+      const service = createTrainApplicationService(repository)
+
+      await service.listPublicTrains(filter)
+
+      assert.deepEqual(repository.listFilter, filter)
+    }
+  })
+
   it("creates trains with fixed capacity and server-owned defaults", async () => {
     const repository = createRepository()
     const now = new Date("2026-12-13T00:00:00.000Z")

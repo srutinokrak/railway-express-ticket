@@ -19,7 +19,10 @@ export default async function SearchPage({
   searchParams: Promise<SearchParams>
 }) {
   const params = await searchParams
+  const origin = firstValue(params.from) ?? "Dhaka"
+  const destination = firstValue(params.to) ?? "Sylhet"
   const journeyDate = firstValue(params.journeyDate)
+  const passengers = firstValue(params.passengers)
 
   return (
     <>
@@ -32,16 +35,21 @@ export default async function SearchPage({
           <TrainSearchBox
             className="mx-auto shadow-[0_8px_28px_rgba(24,35,30,0.08)]"
             initialSearch={{
-              from: firstValue(params.from),
-              to: firstValue(params.to),
+              from: origin,
+              to: destination,
               journeyDate:
                 journeyDate && /^\d{4}-\d{2}-\d{2}$/.test(journeyDate)
                   ? journeyDate
                   : undefined,
-              passengers: firstValue(params.passengers),
+              passengers,
             }}
           />
-          <SearchTrainResults />
+          <SearchTrainResults
+            origin={origin}
+            destination={destination}
+            journeyDate={journeyDate}
+            passengers={passengers}
+          />
         </div>
       </main>
     </>
