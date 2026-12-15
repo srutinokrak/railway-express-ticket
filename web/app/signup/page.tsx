@@ -7,6 +7,7 @@ import { useState } from "react"
 
 import Navbar from "@/components/navbar"
 import { submitAuth } from "@/lib/auth-request"
+import { useReturnTo, withReturnTo } from "@/lib/return-to"
 
 const fieldClass =
   "h-12 w-full rounded-md border border-[#d6ddd9] bg-white px-3 text-sm text-[#18231e] outline-none transition focus:border-[#08704b] focus:ring-2 focus:ring-[#08704b]/15"
@@ -16,6 +17,7 @@ export default function SignupPage() {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
+  const returnTo = useReturnTo()
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -37,7 +39,7 @@ export default function SignupPage() {
       return
     }
 
-    router.replace("/")
+    router.replace(returnTo)
     router.refresh()
   }
 
@@ -197,7 +199,7 @@ export default function SignupPage() {
               <p className="mt-6 text-center text-sm text-[#66716a]">
                 Already have an account?{" "}
                 <Link
-                  href="/signin"
+                  href={withReturnTo("/signin", returnTo)}
                   className="font-semibold text-[#08704b] underline-offset-4 hover:underline"
                 >
                   Sign in

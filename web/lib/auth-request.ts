@@ -51,7 +51,6 @@ function parseSessionUser(body: unknown): AuthUser | null {
   const record = user as Record<string, unknown>
   if (
     typeof record.id !== "string" ||
-    typeof record.name !== "string" ||
     typeof record.email !== "string" ||
     !isUserRole(record.role)
   ) {
@@ -60,7 +59,7 @@ function parseSessionUser(body: unknown): AuthUser | null {
 
   return {
     id: record.id,
-    name: record.name,
+    name: typeof record.name === "string" ? record.name : "",
     email: record.email,
     image: typeof record.image === "string" ? record.image : null,
     role: record.role,

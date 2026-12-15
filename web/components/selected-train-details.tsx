@@ -1,8 +1,11 @@
 "use client"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { ArrowLeft, TrainFront } from "lucide-react"
+import { ArrowLeft, ArrowRight, TrainFront } from "lucide-react"
+
+import { getCurrentUser } from "@/lib/auth-request"
 
 type Train = {
   id: string
@@ -73,6 +76,43 @@ export default function SelectedTrainDetails({
 }) {
   const [requestNumber, setRequestNumber] = useState(0)
   const [request, setRequest] = useState<RequestState>({ status: "loading" })
+  const [bookingPending, setBookingPending] = useState(false)
+  const [bookingError, setBookingError] = useState("")
+  const router = useRouter()
+
+  const bookingParams = new URLSearchParams(
+    new URL(returnHref, "https://railbondhu.invalid").search
+  )
+  bookingParams.set("trainId", trainId)
+  const bookingHref = `/booking?${bookingParams.toString()}`
+
+  async function handleBooking() {
+    setBookingError("")
+    setBookingPending(true)
+
+    try {
+      const user = await getCurrentUser()
+
+      if (!user) {
+        router.push(`/signin?returnTo=${encodeURIComponent(bookingHref)}`)
+        return
+      }
+      if (user.role !== "PASSENGER") {
+        setBookingError("Booking is available to Passenger accounts.")
+        return
+      }
+
+      router.push(bookingHref)
+    } catch (error) {
+      setBookingError(
+        error instanceof Error
+          ? error.message
+          : "Could not check your account. Try again."
+      )
+    } finally {
+      setBookingPending(false)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -226,6 +266,27 @@ export default function SelectedTrainDetails({
               </div>
             </section>
           </div>
+
+          <footer className="flex flex-col gap-4 border-t border-[#e7ece8] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+            <div className="min-h-5">
+              {bookingError ? (
+                <p role="alert" className="text-sm text-red-700">
+                  {bookingError}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={handleBooking}
+              disabled={bookingPending}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-sm bg-[#08704b] px-5 text-sm font-semibold text-white outline-none hover:bg-[#075c3f] focus-visible:ring-2 focus-visible:ring-[#08704b] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
+            >
+              {bookingPending ? "Checking account..." : "Book this train"}
+              {!bookingPending ? (
+                <ArrowRight aria-hidden="true" className="size-4" />
+              ) : null}
+            </button>
+          </footer>
         </article>
       )}
     </div>
