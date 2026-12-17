@@ -67,6 +67,8 @@
 | AC-UC-005-03 | Quantity `Q` is selected and the number of provided passenger names is not `Q`. | The Passenger submits the booking. | The booking cannot be submitted until the name count equals the ticket quantity. | FR-010, BINV-005, EX-003 |
 | AC-UC-005-04 | A Passenger has existing bookings and remaining seats are sufficient. | The Passenger submits a new booking. | The submission is not rejected solely because of prior purchases; quantity is limited only by remaining seats. | FR-009, CON-005, BINV-004 |
 | AC-UC-005-05 | A valid booking request has been accepted for payment. | The booking request is recorded. | Booking status is pending payment; no booking reference, confirmed ticket, confirmation email, seat hold, reservation, or confirmed-count change exists. | FR-015, FR-029, NFR-008, BINV-006, BINV-007 |
+| AC-UC-005-06 | The Passenger submits a valid booking. | The booking is saved. | The Passenger is taken to a review page showing the saved booking and total due; no SSLCommerz checkout has started. | FR-033 |
+| AC-UC-005-07 | The Passenger sees the saved amount due on the review page. | The Passenger chooses Pay now. | SSLCommerz checkout uses the same saved BDT amount due. | FR-033 |
 
 ---
 
@@ -74,10 +76,11 @@
 
 | AC ID | Given | When | Then | Linked requirements |
 |---|---|---|---|---|
-| AC-UC-006-01 | A pending booking exists. | Payment is initiated. | Payment is routed to SSLCommerz hosted checkout and the product does not request card details directly from the Passenger. | FR-014, NFR-007, BINV-025 |
+| AC-UC-006-01 | A pending booking exists and its details have been reviewed. | The Passenger chooses Pay now. | Payment is routed to SSLCommerz hosted checkout and the product does not request card details directly from the Passenger. | FR-014, FR-033, NFR-007, BINV-025 |
 | AC-UC-006-02 | The SSLCommerz account has a defined set of enabled standard payment methods. | The hosted checkout is presented. | The available payment methods match that configured set. | FR-014, CON-008 |
 | AC-UC-006-03 | SSLCommerz reports failure, cancellation, pending, or unknown status instead of success. | The outcome is received. | No booking is confirmed, no reference is assigned, no confirmation email is sent, and confirmed count is unchanged. Exact user-facing behavior is deferred. | FR-015, AMB-002, EX-008 |
 | AC-UC-006-04 | The Passenger leaves checkout before provider-reported success. | No success notification is received. | No confirmed booking, reference, or capacity change exists. | FR-015, FR-029 |
+| AC-UC-006-05 | The Passenger provides checkout contact and billing details. | The Passenger chooses Pay now. | The details are forwarded to SSLCommerz and are not saved with the booking. | FR-014 |
 
 ---
 

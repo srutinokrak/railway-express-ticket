@@ -214,9 +214,10 @@
 1. The Passenger selects a ticket quantity between 1 and the displayed remaining seats.
 2. The Passenger provides one passenger name for each selected ticket.
 3. The system verifies that the name count equals the ticket quantity.
-4. The system accepts the booking request for payment.
-5. The system proceeds to UC-006.
-6. No seat is held and no confirmed count is changed.
+4. The system saves a `PENDING_PAYMENT` booking and snapshots its BDT amount due.
+5. The system shows the saved booking details for Passenger review.
+6. No SSLCommerz checkout is started until the Passenger chooses Pay now in UC-006.
+7. No seat is held and no confirmed count is changed.
 
 **Alternative flows:**
 
@@ -234,12 +235,13 @@
 **Postconditions:**
 
 - A pending payment-stage booking request exists with the selected train, quantity, and names.
+- The amount due is saved with the pending booking for review and checkout.
 - No booking reference exists.
 - No confirmed ticket exists.
 - No seat hold, reservation, or seat identity exists.
 - No confirmation email is sent.
 
-**Related requirements:** FR-004, FR-009, FR-010, FR-029, PERM-004, BINV-003–BINV-007; deferred: AMB-008, AMB-012.
+**Related requirements:** FR-004, FR-009, FR-010, FR-029, FR-033, PERM-004, BINV-003–BINV-007, BINV-028; deferred: AMB-008, AMB-012.
 
 ---
 
@@ -247,16 +249,17 @@
 
 **Primary actor:** Passenger (ACT-002)  
 **Supporting actors:** SSLCommerz (ACT-005), Booking and Payment Subsystem (ACT-009)  
-**Preconditions:** A valid pending booking request exists. Fare is expressed in BDT.  
-**Trigger:** The Passenger proceeds to payment.
+**Preconditions:** A valid pending booking request exists and the Passenger has reviewed its saved details and amount due. Fare is expressed in BDT.  
+**Trigger:** The Passenger provides checkout contact details and chooses Pay now.
 
 **Main success scenario:**
 
-1. The system hands the payment off to SSLCommerz hosted checkout.
-2. The Passenger selects a payment method enabled on the SSLCommerz account.
-3. The Passenger completes payment on SSLCommerz.
-4. SSLCommerz reports payment success to the system.
-5. The success outcome triggers UC-007.
+1. The system starts SSLCommerz hosted checkout using the saved amount due and the Passenger's submitted checkout contact details.
+2. The system sends the Passenger to the hosted checkout URL.
+3. The Passenger selects a payment method enabled on the SSLCommerz account.
+4. The Passenger completes payment on SSLCommerz.
+5. SSLCommerz reports payment success to the system.
+6. The success outcome triggers UC-007.
 
 **Alternative flows:**
 
@@ -274,7 +277,7 @@
 - On provider-reported success, a verified payment-success outcome is available for UC-007.
 - Before UC-007 completes, no confirmed ticket, booking reference, email, or capacity change exists.
 
-**Related requirements:** FR-014, NFR-007, CON-008, BINV-025; deferred: AMB-002.
+**Related requirements:** FR-014, FR-033, NFR-007, CON-008, BINV-025, BINV-027, BINV-028; deferred: AMB-002.
 
 ---
 

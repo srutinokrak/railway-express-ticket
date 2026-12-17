@@ -203,11 +203,13 @@ paths:
     post:
       tags: [Bookings]
       operationId: createBooking
-      summary: Create a pending booking and start SSLCommerz checkout
+      summary: Save a pending booking for review
       description: |
-        Creates a `PENDING_PAYMENT` booking and returns a hosted-checkout URL.
-        No seat is held, no capacity is decremented, no booking reference is
-        assigned, and no payment record is created at this step.
+        Creates a `PENDING_PAYMENT` booking and snapshots its BDT amount due.
+        The Passenger reviews the saved booking before starting checkout with
+        `POST /bookings/{bookingId}/checkout`. No seat is held, no capacity is
+        decremented, no booking reference is assigned, and no payment record
+        or SSLCommerz checkout is created at this step.
 
         Replaying the same `Idempotency-Key` with the same body returns the
         original response with `Idempotency-Replayed: true`. Reusing the key
@@ -225,7 +227,7 @@ paths:
               $ref: '#/components/schemas/CreateBookingRequest'
       responses:
         '201':
-          description: Booking created and checkout started
+          description: Pending booking created
           headers:
             X-Request-Id:
               $ref: '#/components/headers/XRequestId'
@@ -245,8 +247,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
-        '502':
-          $ref: '#/components/responses/UpstreamUnavailable'
         '500':
           $ref: '#/components/responses/InternalError'
     get:
@@ -292,8 +292,9 @@ paths:
       operationId: getBooking
       summary: Read one booking
       description: |
-        Passengers may read only their own bookings. A request for another user's
-        booking returns `404` so no restricted record's existence is exposed.
+        Passengers may read only their own bookings; Operator/Admin may read any
+        booking. A Passenger request for another user's booking returns `404` so
+        no restricted record's existence is exposed.
         A `PAID_UNCONFIRMED` booking includes the exact approved refund message.
       x-module: booking
       parameters:
@@ -316,6 +317,52 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /bookings/{bookingId}/checkout:
+    post:
+      tags: [Bookings]
+      operationId: initiateBookingCheckout
+      summary: Start checkout for a reviewed pending booking
+      description: |
+        Requires the owning Passenger and a `PENDING_PAYMENT` booking. The
+        server starts SSLCommerz checkout using the amount snapshotted when the
+        booking was created. Contact and billing details are forwarded to
+        SSLCommerz and are not persisted. Repeated requests return the saved
+        checkout for the booking's unique provider transaction id.
+      x-module: booking
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiateCheckoutRequest'
+      responses:
+        '200':
+          description: Hosted checkout started or returned from the saved booking
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '502':
+          $ref: '#/components/responses/UpstreamUnavailable'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -942,7 +989,7 @@ components:
           description: Exact approved message generated server-side; not stored as database text.
     Booking:
       type: object
-      required: [id, userId, trainId, status, quantity, tickets, createdAt]
+      required: [id, userId, trainId, status, quantity, tickets, amountDue, createdAt]
       properties:
         id:
           type: string
@@ -965,6 +1012,9 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/Ticket'
+        amountDue:
+          $ref: '#/components/schemas/Money'
+          description: BDT amount snapshotted from the train fare at booking creation.
         bookingReference:
           type: string
           nullable: true
@@ -1011,6 +1061,36 @@ components:
           items:
             type: string
             minLength: 1
+    InitiateCheckoutRequest:
+      type: object
+      required: [customerDetails]
+      additionalProperties: false
+      properties:
+        customerDetails:
+          type: object
+          description: Checkout contact and billing fields. Name and email come from the authenticated session; these values are forwarded to SSLCommerz and are not stored in the booking.
+          required: [phone, addressLine1, city, postalCode, country]
+          additionalProperties: false
+          properties:
+            phone:
+              type: string
+              minLength: 1
+            addressLine1:
+              type: string
+              minLength: 1
+            addressLine2:
+              type: string
+            city:
+              type: string
+              minLength: 1
+            state:
+              type: string
+            postalCode:
+              type: string
+              minLength: 1
+            country:
+              type: string
+              minLength: 1
     Checkout:
       type: object
       required: [provider, providerTransactionId, redirectUrl, amount]
@@ -1030,11 +1110,16 @@ components:
           $ref: '#/components/schemas/Money'
     BookingSubmissionResponse:
       type: object
-      required: [booking, checkout]
+      required: [booking]
       additionalProperties: false
       properties:
         booking:
           $ref: '#/components/schemas/Booking'
+    CheckoutResponse:
+      type: object
+      required: [checkout]
+      additionalProperties: false
+      properties:
         checkout:
           $ref: '#/components/schemas/Checkout'
     PaginatedTrainResponse:

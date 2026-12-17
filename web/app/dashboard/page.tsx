@@ -1,3 +1,5 @@
+import Link from "next/link"
+
 import { requireDashboardRole } from "@/lib/dashboard-session"
 import { USER_ROLES } from "@/lib/roles"
 
@@ -5,7 +7,7 @@ export default async function DashboardPage() {
   const user = await requireDashboardRole(USER_ROLES)
   const description = {
     PASSENGER:
-      "Your booking history belongs in My bookings; that page is coming later.",
+      "Your booking history will appear in My bookings once booking data is connected.",
     OPERATOR:
       "Train management and all-bookings tools are reserved for staff and are coming later.",
     ADMIN:
@@ -39,6 +41,14 @@ export default async function DashboardPage() {
         <p className="mt-2 max-w-xl text-sm leading-6 text-[#667389]">
           {description}
         </p>
+        {user.role === "PASSENGER" ? (
+          <Link
+            href="/dashboard/bookings"
+            className="mt-5 inline-flex min-h-10 items-center text-sm font-medium text-[#315d91] underline underline-offset-4 outline-none hover:text-[#193d69] focus-visible:ring-2 focus-visible:ring-[#4b78aa]"
+          >
+            My bookings
+          </Link>
+        ) : null}
       </section>
 
       {user.role !== "ADMIN" ? (

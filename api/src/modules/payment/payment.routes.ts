@@ -12,10 +12,10 @@ paymentRouter.get('/init',(req,res)=>{
     total_amount: 100,
     currency: 'BDT',
     tran_id: 'REF123', // use unique tran_id for each api call
-    success_url: 'http://localhost:3030/success',
-    fail_url: 'http://localhost:3030/fail',
-    cancel_url: 'http://localhost:3030/cancel',
-    ipn_url: 'http://localhost:3030/ipn',
+    success_url: 'http://localhost:3000/payment/success',
+    fail_url: 'http://localhost:3000/failure',
+    cancel_url: 'http://localhost:3000/cancel',
+    ipn_url: 'http://localhost:3000/ipn',
     shipping_method: 'Courier',
     product_name: 'Computer.',
     product_category: 'Electronic',
@@ -43,8 +43,10 @@ sslcz.init(data).then(apiResponse => {
   // Redirect the user to payment gateway
   let GatewayPageURL = apiResponse.GatewayPageURL
   res.send({
-     success: false,
-    url: GatewayPageURL })
+     success: true,
+    url: GatewayPageURL,
+     
+})
   console.log('Redirecting to: ', GatewayPageURL)
 });
 })

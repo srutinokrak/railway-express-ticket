@@ -95,6 +95,7 @@
 | FR-014 | The system shall route booking payment through SSLCommerz using the payment methods configured for the SSLCommerz account. |
 | FR-015 | The system shall create a confirmed booking only after provider-reported payment success and sufficient current availability. |
 | FR-016 | The system shall assign a booking reference to every confirmed booking. |
+| FR-033 | After a valid booking is saved as pending, the system shall show its details and amount due for Passenger review and shall not start hosted checkout until the Passenger chooses Pay now. |
 
 ### 3.5 Refund notice
 
@@ -237,12 +238,13 @@
 | AC-US-003-02 | The system requires one passenger name per selected ticket. | FR-010 |
 | AC-US-003-03 | No seat hold is created before payment. | FR-029 |
 | AC-US-003-04 | No booking can cause confirmed tickets for a train to exceed 100. | FR-013, NFR-001 |
+| AC-US-003-05 | After a valid booking is saved, the Passenger is shown its details and total for review; checkout has not started yet. | FR-033 |
 
 ### US-004 — Pay and confirm or show refund notice
 
 | AC ID | Acceptance criterion | Linked requirements |
 |---|---|---|
-| AC-US-004-01 | Payment is performed through SSLCommerz. | FR-014 |
+| AC-US-004-01 | After reviewing the saved booking and choosing Pay now, payment is performed through SSLCommerz. | FR-014, FR-033 |
 | AC-US-004-02 | Available payment methods match configured SSLCommerz methods. | FR-014 |
 | AC-US-004-03 | On payment success, the system re-checks current availability. | FR-011, NFR-008 |
 | AC-US-004-04 | If availability is sufficient, the booking is confirmed and a booking reference is assigned. | FR-012, FR-015, FR-016 |

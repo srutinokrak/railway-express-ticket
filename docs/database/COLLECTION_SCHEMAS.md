@@ -160,9 +160,13 @@ Represents the booking lifecycle from submission to confirmation or paid-but-unc
 | `userId` | string | Yes | Reference to `user._id`; string type. Owner of the booking. |
 | `trainId` | ObjectId | Yes | Reference to `trains._id`. |
 | `providerTransactionId` | string | Yes | Server-generated opaque `tran_id` sent to SSLCommerz. Unique. Correlates a verified callback to this booking. Generated at submission; it is not a payment record and does not imply success. |
+| `idempotencyKey` | string | Yes | Client-generated UUIDv4 scoped to `userId`; unique with `userId` for booking-submission replay. |
+| `requestFingerprint` | string | Yes | HMAC-SHA-256 fingerprint of the validated booking submission. Keyed with `BETTER_AUTH_SECRET`; checkout customer address and phone are not part of the fingerprint or persisted. |
 | `status` | string enum | Yes | `PENDING_PAYMENT` \| `CONFIRMED` \| `PAID_UNCONFIRMED`. |
 | `quantity` | int | Yes | `1..100`; must equal `tickets.length`. |
 | `tickets` | array of subdocuments | Yes | One entry per ticket. Subdocument: `{ passengerName: string }`. No ticket number, seat, coach, or class. |
+| `amountDue` | Money | Yes | BDT total snapshotted from the train fare at booking submission; shown for review and used unchanged when checkout starts. |
+| `checkout` | subdocument \| null | No | Cached hosted-checkout response: `{ provider, providerTransactionId, redirectUrl, amount }`. Created only after the Passenger chooses Pay now; repeated checkout requests return the saved response. |
 | `totalPaid` | Money \| null | No | Absolute payment fact. Set when payment success is recorded; present for both `CONFIRMED` and `PAID_UNCONFIRMED`. Exact calculation/formatting deferred (AMB-012). |
 | `bookingReference` | string \| null | No | Present only when `status` is `CONFIRMED`. Format deferred (AMB-007). Unique via partial index. |
 | `paymentSucceededAt` | Date \| null | No | Time provider-reported success was accepted. |
@@ -181,14 +185,23 @@ Illustrative confirmed document:
   "userId": "usr_01J8ZQ3M4K",
   "trainId": { "$oid": "691f1c2a4f8e5b0012345678" },
   "providerTransactionId": "txn_01J8ZR0P9Y",
+  "idempotencyKey": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+  "requestFingerprint": "0a9f6b8c2d3e4f50718293a4b5c6d7e8f90123456789abcdef0123456789abcd",
   "status": "CONFIRMED",
   "quantity": 2,
   "tickets": [
     { "passengerName": "Ayesha Rahman" },
     { "passengerName": "Rahim Rahman" }
   ],
+  "amountDue": { "amountMinor": 170000, "currency": "BDT" },
   "totalPaid": { "amountMinor": 170000, "currency": "BDT" },
   "bookingReference": "REF-DEFERRED-FORMAT",
+  "checkout": {
+    "provider": "SSLCOMMERZ",
+    "providerTransactionId": "txn_01J8ZR0P9Y",
+    "redirectUrl": "https://sandbox.sslcommerz.com/gwprocess/v4/example",
+    "amount": { "amountMinor": 170000, "currency": "BDT" }
+  },
   "paymentSucceededAt": { "$date": "2026-11-28T10:02:00Z" },
   "confirmedAt": { "$date": "2026-11-28T10:02:01Z" },
   "refundNotice": null,
@@ -205,14 +218,23 @@ Illustrative paid-but-unconfirmed document:
   "userId": "usr_01J8ZQ3M4K",
   "trainId": { "$oid": "691f1c2a4f8e5b0012345678" },
   "providerTransactionId": "txn_01J8ZR0P9Z",
+  "idempotencyKey": "4f2504e0-4f89-41d3-9a0c-0305e82c3301",
+  "requestFingerprint": "1a9f6b8c2d3e4f50718293a4b5c6d7e8f90123456789abcdef0123456789abcd",
   "status": "PAID_UNCONFIRMED",
   "quantity": 2,
   "tickets": [
     { "passengerName": "Karim Ahmed" },
     { "passengerName": "Nusrat Ahmed" }
   ],
+  "amountDue": { "amountMinor": 170000, "currency": "BDT" },
   "totalPaid": { "amountMinor": 170000, "currency": "BDT" },
   "bookingReference": null,
+  "checkout": {
+    "provider": "SSLCOMMERZ",
+    "providerTransactionId": "txn_01J8ZR0P9Z",
+    "redirectUrl": "https://sandbox.sslcommerz.com/gwprocess/v4/example",
+    "amount": { "amountMinor": 170000, "currency": "BDT" }
+  },
   "paymentSucceededAt": { "$date": "2026-11-28T10:05:00Z" },
   "confirmedAt": null,
   "refundNotice": {

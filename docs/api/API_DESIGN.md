@@ -85,6 +85,7 @@ Full URLs in examples therefore look like `GET /api/v1/trains`.
 | `POST /bookings` | No | Yes | No | No | No |
 | `GET /bookings` | No | Own only | All | All | No |
 | `GET /bookings/{bookingId}` | No | Own only | Any | Any | No |
+| `POST /bookings/{bookingId}/checkout` | No | Own pending booking | No | No | No |
 | `POST /trains` | No | No | Yes | Yes | No |
 | `PATCH /trains/{trainId}` | No | No | Yes | Yes | No |
 | `GET /admin/users` | No | No | No | Yes | No |
@@ -123,6 +124,7 @@ Unauthorized session requests return `401 UNAUTHENTICATED`; authenticated but in
 - Cross-field rules enforced at the boundary:
   - `quantity` is an integer between 1 and 100.
   - `passengerNames.length === quantity`.
+  - The checkout-initiation request's `customerDetails` must contain the contact and billing address fields required by hosted checkout. Checkout name/email are taken from the authenticated session; submitted contact/address details are not persisted.
   - `origin` and `destination` are non-empty strings; identical values are accepted structurally but search-result semantics are deferred under AMB-004.
   - `departureDate` is `YYYY-MM-DD`, interpreted in Asia/Dhaka.
   - `sort` and filter fields must be on the endpoint allowlist.
@@ -252,7 +254,9 @@ Read current availability for one train.
 
 #### `POST /api/v1/bookings`
 
-Creates a `PENDING_PAYMENT` booking and initiates SSLCommerz hosted checkout in one use case.
+Creates a `PENDING_PAYMENT` booking for passenger review. The BDT amount due is
+snapshotted from the train fare at booking creation; hosted checkout does not
+start until the passenger chooses Pay now.
 
 Headers: `Idempotency-Key: <UUIDv4>` (required).
 
@@ -275,12 +279,48 @@ Response `201 Created`:
     "status": "PENDING_PAYMENT",
     "quantity": 2,
     "trainId": "691f1c2a4f8e5b0012345678",
+    "amountDue": { "amountMinor": 170000, "currency": "BDT" },
     "tickets": [
       { "passengerName": "Ayesha Rahman" },
       { "passengerName": "Rahim Rahman" }
     ],
     "createdAt": "2026-11-28T10:00:00Z"
-  },
+  }
+}
+```
+
+Important semantics:
+
+- No seat is held or decremented; no booking reference, payment record, or hosted checkout is created at this step.
+- `quantity` is checked against displayed remaining seats, but that check is advisory under BINV-006.
+- The client navigates to its booking-review page after receiving the saved booking.
+- A replay with the same key and identical body returns the original response with `Idempotency-Replayed: true`. Reuse with a different body returns `409 IDEMPOTENCY_KEY_REUSE`.
+
+#### `POST /api/v1/bookings/{bookingId}/checkout`
+
+Requires the owning Passenger and a `PENDING_PAYMENT` booking. Starts SSLCommerz
+hosted checkout using the saved `amountDue` and the authenticated Passenger's
+name/email. Contact and billing details are forwarded to SSLCommerz and are not
+persisted. Repeated requests return the checkout already saved for the booking.
+
+Request:
+
+```json
+{
+  "customerDetails": {
+    "phone": "01700000000",
+    "addressLine1": "12 Example Road",
+    "city": "Dhaka",
+    "postalCode": "1000",
+    "country": "Bangladesh"
+  }
+}
+```
+
+Response `200 OK`:
+
+```json
+{
   "checkout": {
     "provider": "SSLCOMMERZ",
     "providerTransactionId": "txn_01J8ZR0P9Y",
@@ -290,12 +330,8 @@ Response `201 Created`:
 }
 ```
 
-Important semantics:
-
-- No seat is held or decremented; no booking reference and no payment record are created at this step.
-- `quantity` is checked against displayed remaining seats, but that check is advisory under BINV-006.
-- The client redirects the passenger to `redirectUrl`. After the provider returns, the client reads the final outcome through `GET /api/v1/bookings/{bookingId}`.
-- A replay with the same key and identical body returns the original response with `Idempotency-Replayed: true`. Reuse with a different body returns `409 IDEMPOTENCY_KEY_REUSE`.
+The client sends the Passenger to `checkout.redirectUrl` only after a successful
+Pay now response.
 
 #### `GET /api/v1/bookings`
 
@@ -303,7 +339,9 @@ Passenger: own confirmed/pending/paid-unconfirmed bookings only. Operator/Admin:
 
 #### `GET /api/v1/bookings/{bookingId}`
 
-Returns one booking. Passenger ownership is checked against the session user id. For `PAID_UNCONFIRMED`, the response includes the refund notice:
+Returns one booking. Passenger ownership is checked against the session user
+id; Operator/Admin readers may read any booking. For `PAID_UNCONFIRMED`, the
+response includes the refund notice:
 
 ```json
 {
@@ -470,9 +508,15 @@ sequenceDiagram
 
     C->>A: POST /bookings (Idempotency-Key)
     A->>S: Booking submission use case
-    S->>DB: Insert PENDING_PAYMENT booking
-    S->>SSL: Start hosted checkout
-    A-->>C: 201 booking + checkout.redirectUrl
+    S->>DB: Insert PENDING_PAYMENT booking + amountDue
+    A-->>C: 201 saved booking
+
+    C->>C: Passenger reviews booking and total
+    C->>A: POST /bookings/{bookingId}/checkout
+    A->>S: Start checkout use case
+    S->>SSL: Start hosted checkout with saved amountDue
+    S->>DB: Save hosted-checkout response
+    A-->>C: 200 checkout.redirectUrl
 
     C->>SSL: Passenger pays
     SSL->>A: POST /payments/sslcommerz/ipn (verified)
@@ -487,8 +531,9 @@ sequenceDiagram
 
 ### 8.2 Idempotent replay
 
-- Same `Idempotency-Key` + same body ⇒ original `201` body with `Idempotency-Replayed: true`; no new booking or checkout call.
+- Same booking `Idempotency-Key` + same body ⇒ original `201` body with `Idempotency-Replayed: true`; no new booking or checkout call.
 - Same key + different body ⇒ `409 IDEMPOTENCY_KEY_REUSE`.
+- Repeated checkout-initiation requests for one booking return its saved hosted-checkout response and reuse the same provider transaction id and amount.
 - Same verified provider transaction delivered twice (IPN, callback, or both) ⇒ first delivery performs the terminal transition; later deliveries return `duplicate: true` with no repeated side effects.
 
 ---
@@ -511,7 +556,9 @@ sequenceDiagram
 |---|---|---|---|
 | `GET /trains`, `GET /trains/{id}` | Train search/detail | `catalog` | `trains` |
 | `GET /trains/{id}/availability` | Availability read | `availability` | `trains` |
-| `POST /bookings` | Booking submission + checkout start | `booking`, `payment` | `bookings` (read `trains`) |
+| `POST /bookings` | Save pending booking and amount due for review | `booking`, `availability` | `bookings`, `trains` |
+| `GET /bookings/{id}` | Read an owned booking for review | `booking` | `bookings` |
+| `POST /bookings/{id}/checkout` | Start or replay hosted checkout after Passenger confirmation | `booking`, `payment` | `bookings` (read `trains`) |
 | `GET /bookings*` | Booking history/detail | `booking` | `bookings` |
 | `POST /trains`, `PATCH /trains/{id}` | Train management | `catalog`, `admin` | `trains` |
 | `POST /admin/users`, `PATCH /admin/users/{id}/role` | User/role management | `identity`, `admin` | `user`, `account` via Better Auth |

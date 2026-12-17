@@ -45,6 +45,8 @@ Rules that depend on deferred ambiguities are not defined as MVP rules. They are
 | BINV-024 | Fares and paid amounts shall be displayed in BDT. | Search, checkout, email, and history show BDT amounts. | FR-008, NFR-004 |
 | BINV-025 | Payment shall be made through SSLCommerz. | Booking flow does not collect card details directly and uses configured SSLCommerz methods. | FR-014, NFR-007 |
 | BINV-026 | Role permissions shall be enforced for every capability. | Unauthorized access is denied and exposes no restricted booking data. | FR-025, NFR-002 |
+| BINV-027 | Hosted checkout shall start only after the Passenger reviews the saved booking and chooses Pay now. | A saved pending booking has no checkout URL until the Passenger initiates payment. | FR-033 |
+| BINV-028 | The amount due shown during review shall be the amount sent to SSLCommerz. | Checkout uses the BDT amount snapshotted from train fare and quantity when the booking was created. | FR-033, FR-014 |
 
 ---
 
@@ -58,7 +60,9 @@ flowchart TD
     R2 -- No --> REJECT1[Reject booking]
     R2 -- Yes --> R3{One name per ticket?}
     R3 -- No --> REJECT2[Reject booking]
-    R3 -- Yes --> PAY[Proceed to SSLCommerz payment]
+    R3 -- Yes --> SAVE[Save pending booking and BDT amount due]
+    SAVE --> REVIEW[Show saved booking for Passenger review]
+    REVIEW -->|Passenger chooses Pay now| PAY[Start SSLCommerz hosted checkout]
     PAY --> SUCCESS{Provider-reported success?}
     SUCCESS -- No --> DEFER1[Payment outcome flow deferred]
     SUCCESS -- Yes --> R4{Current availability sufficient?}
@@ -86,7 +90,8 @@ flowchart TD
 | Quantity is less than 1 | Booking rejected. |
 | Quantity exceeds displayed remaining seats | Booking rejected. |
 | Passenger-name count does not equal ticket quantity | Booking rejected. |
-| All booking validations pass | Payment begins. No hold is created. |
+| All booking validations pass | Save a pending booking and amount due; show the review page. No checkout or hold is created yet. |
+| Passenger reviews a pending booking and chooses Pay now | Start SSLCommerz hosted checkout using the saved amount due. |
 
 ### 4.2 Payment-success decisions
 

@@ -41,6 +41,7 @@
 | Admin create user / change role | Better Auth adapter transaction | Server-only role mutation; no client authority. |
 | Train create / update schedule or fare | No explicit multi-document transaction required | Single-document write; collection validator protects `capacity`. |
 | Booking submission | No explicit multi-document transaction required | Single booking document; **no capacity change and no payment record** at this stage. |
+| Checkout initiation | No explicit multi-document transaction required | External checkout starts only after review; the saved amount due and provider transaction id are reused. |
 | Payment success handling | **Yes — required** | Spans payment record, train counter, and booking status. |
 | Confirmation email send | No — strictly after commit | External side effect; must not be retried by the transaction wrapper. |
 | Refund notice response | No — after commit | Presentation outcome derived from committed booking status. |
@@ -51,16 +52,24 @@
 
 ## 4. Booking submission (pre-payment)
 
-Purpose: create the booking and the opaque transaction id used for checkout. Availability shown here is advisory only.
+Purpose: create a pending booking for review and save the amount due. Availability shown here is advisory only.
 
 1. Authenticate and require the `PASSENGER` role (server-side).
 2. Validate `quantity` is between 1 and displayed remaining seats, and that passenger-name count equals `quantity` (BINV-003, BINV-005).
 3. Generate a unique opaque `providerTransactionId` (`tran_id`).
-4. Insert one `bookings` document with `status: "PENDING_PAYMENT"`, the ticket names, the `trainId`, `userId`, and the `providerTransactionId`.
+4. Insert one `bookings` document with `status: "PENDING_PAYMENT"`, ticket names, `trainId`, `userId`, generated `providerTransactionId`, `Idempotency-Key`, keyed request fingerprint, and `amountDue` calculated from the current train fare and quantity. Do not persist checkout address or phone.
 5. Do **not** decrement `confirmedCount`. Do **not** create a `payments` document. Do **not** assign a booking reference.
-6. Start SSLCommerz hosted checkout using the `providerTransactionId`.
+6. Return the pending booking so the Passenger can review its saved details and total due. Do not start SSLCommerz checkout yet.
 
 If the insert fails on the unique `providerTransactionId` index, log the collision and stop. Product handling of duplicate submissions is deferred under AMB-008, so no deduplication or merge rule is invented here.
+
+### 4.1 Checkout initiation after review
+
+1. Authenticate and require the owning `PASSENGER` for the pending booking. A missing or differently owned booking returns the same not-found result.
+2. Accept checkout contact and billing details from the Passenger's Pay now submission. Do not persist these values.
+3. Start SSLCommerz using the booking's saved `providerTransactionId` and `amountDue`; do not recalculate the amount from a possibly changed train fare.
+4. Store the hosted-checkout URL and amount on the booking. Repeated requests return the saved checkout and do not create a second logical checkout for the booking.
+5. Do not change booking status, `confirmedCount`, or create a payment record at checkout initiation.
 
 ---
 

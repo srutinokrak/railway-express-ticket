@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/application/catalog/train-service.test.ts"
+    "test": "tsx --test src/application/catalog/train-service.test.ts src/application/booking/create-booking.test.ts src/modules/booking/require-passenger.test.ts"
   },
   "keywords": [],
   "author": "",

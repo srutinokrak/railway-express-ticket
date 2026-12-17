@@ -62,6 +62,7 @@ Rationale for not indexing other train fields: `capacity` and `confirmedCount` a
 |---|---|---|---|
 | `{ _id: 1 }` | Unique (default) | Internal booking lookup | Built automatically. |
 | `{ providerTransactionId: 1 }` | **Unique** | Correlating a verified callback/IPN to its booking | Generated at submission; prevents ambiguous correlation. |
+| `{ userId: 1, idempotencyKey: 1 }` | **Unique compound** | Technical idempotency for booking submission | Scopes a client's UUIDv4 key to its authenticated Passenger; replay payload matching uses `requestFingerprint`. |
 | `{ userId: 1, createdAt: -1 }` | Non-unique compound | Passenger's own booking history (FR-018, FR-019) | Enforces the query shape used for passenger-scoped reads. |
 | `{ trainId: 1, status: 1 }` | Non-unique compound | Staff filtering by train and status; per-train booked-ticket inspection | Supports BINV-002 verification queries. |
 | `{ status: 1, createdAt: -1 }` | Non-unique compound | Staff status-filtered booking lists | Optional supporting index for staff screens. |

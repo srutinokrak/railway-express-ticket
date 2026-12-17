@@ -4,16 +4,30 @@ import { USER_ROLES } from "@/lib/roles"
 
 export default async function BookingsPage() {
   const user = await requireDashboardRole(USER_ROLES)
-  const isPassenger = user.role === "PASSENGER"
+
+  if (user.role !== "PASSENGER") {
+    return (
+      <ComingSoon
+        title="Bookings"
+        description="Reviewing all bookings will be implemented in a later step."
+      />
+    )
+  }
 
   return (
-    <ComingSoon
-      title={isPassenger ? "My bookings" : "Bookings"}
-      description={
-        isPassenger
-          ? "Your booking history will be implemented in a later step."
-          : "Reviewing all bookings will be implemented in a later step."
-      }
-    />
+    <section
+      aria-labelledby="my-bookings-title"
+      className="mx-auto max-w-3xl"
+    >
+      <h1
+        id="my-bookings-title"
+        className="font-heading text-3xl font-semibold tracking-[-0.03em] text-[#1b2a43] sm:text-4xl"
+      >
+        My bookings
+      </h1>
+      <p className="mt-3 text-sm leading-6 text-[#667389]">
+        Your booking history will appear here once booking data is connected.
+      </p>
+    </section>
   )
 }

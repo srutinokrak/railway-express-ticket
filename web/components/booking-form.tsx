@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowLeft, TrainFront } from "lucide-react"
 
 import { getCurrentUser } from "@/lib/auth-request"
@@ -60,7 +60,29 @@ function responseError(value: unknown) {
   ) {
     return value.error.message
   }
-  return "Could not load the selected train. Try again."
+  return "The request could not be completed. Try again."
+}
+
+function isBookingSubmission(value: unknown): value is {
+  booking: {
+    id: string
+    status: "PENDING_PAYMENT"
+    amountDue: { amountMinor: number; currency: "BDT" }
+  }
+} {
+  if (!isRecord(value) || !isRecord(value.booking)) {
+    return false
+  }
+
+  const { id, status, amountDue } = value.booking
+  return (
+    typeof id === "string" &&
+    /^[a-f\d]{24}$/i.test(id) &&
+    status === "PENDING_PAYMENT" &&
+    isRecord(amountDue) &&
+    typeof amountDue.amountMinor === "number" &&
+    amountDue.currency === "BDT"
+  )
 }
 
 const fareFormatter = new Intl.NumberFormat("en-BD", {
@@ -68,6 +90,9 @@ const fareFormatter = new Intl.NumberFormat("en-BD", {
   currency: "BDT",
   maximumFractionDigits: 2,
 })
+
+const bookingInputClass =
+  "h-11 w-full rounded-sm border border-[#d6ddd9] bg-white px-3 text-sm text-[#18231e] outline-none focus:border-[#08704b] focus:ring-2 focus:ring-[#08704b]/15"
 
 export default function BookingForm({
   trainId,
@@ -95,7 +120,8 @@ export default function BookingForm({
     Array.from({ length: initialQuantity }, () => "")
   )
   const [formError, setFormError] = useState("")
-  const [formMessage, setFormMessage] = useState("")
+  const [submitting, setSubmitting] = useState(false)
+  const idempotencyKey = useRef<string | null>(null)
 
   useEffect(() => {
     if (!trainId) {
@@ -165,6 +191,7 @@ export default function BookingForm({
 
   function changeQuantity(value: string) {
     const nextQuantity = value === "" ? 0 : Number(value)
+    idempotencyKey.current = null
     setQuantity(nextQuantity)
     setPassengerNames(
       Number.isInteger(nextQuantity) && nextQuantity > 0 && nextQuantity <= 100
@@ -176,23 +203,19 @@ export default function BookingForm({
         : []
     )
     setFormError("")
-    setFormMessage("")
   }
 
   function changePassengerName(index: number, value: string) {
+    idempotencyKey.current = null
     setPassengerNames((names) =>
-      names.map((name, currentIndex) =>
-        currentIndex === index ? value : name
-      )
+      names.map((name, currentIndex) => (currentIndex === index ? value : name))
     )
     setFormError("")
-    setFormMessage("")
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError("")
-    setFormMessage("")
 
     if (
       page.status !== "ready" ||
@@ -216,9 +239,56 @@ export default function BookingForm({
       return
     }
 
-    setFormMessage(
-      "Passenger details are valid. Nothing has been saved or submitted for payment."
-    )
+    if (!trainId) {
+      setFormError("No train is selected. Return to search and choose a train.")
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const requestKey = idempotencyKey.current ?? window.crypto.randomUUID()
+      idempotencyKey.current = requestKey
+
+      const response = await fetch("/api/v1/bookings", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          "Idempotency-Key": requestKey,
+        },
+        body: JSON.stringify({
+          trainId,
+          quantity,
+          passengerNames,
+        }),
+      })
+
+      let body: unknown
+      try {
+        body = await response.json()
+      } catch {
+        throw new Error("The booking service returned an invalid response.")
+      }
+
+      if (!response.ok) {
+        throw new Error(responseError(body))
+      }
+      if (!isBookingSubmission(body)) {
+        throw new Error("The booking service returned invalid booking details.")
+      }
+
+      router.push(`/payment/${body.booking.id}`)
+    } catch (error) {
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : "Could not create the booking. Try again."
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -231,8 +301,7 @@ export default function BookingForm({
         Back to search results
       </Link>
 
-      {page.status === "checking-access" ||
-      page.status === "loading-train" ? (
+      {page.status === "checking-access" || page.status === "loading-train" ? (
         <p
           role="status"
           className="border border-[#e0e5e2] bg-white p-6 text-sm text-[#66716a]"
@@ -330,6 +399,7 @@ export default function BookingForm({
           <form
             noValidate
             onSubmit={handleSubmit}
+            aria-busy={submitting}
             className="border border-[#dce5df] bg-white px-5 py-6 sm:px-7 sm:py-8"
           >
             <div className="max-w-[360px]">
@@ -352,7 +422,7 @@ export default function BookingForm({
                 disabled={page.train.remainingSeats === 0}
                 required
                 aria-describedby="seat-availability"
-                className="h-11 w-full rounded-sm border border-[#d6ddd9] bg-white px-3 text-sm text-[#18231e] outline-none focus:border-[#08704b] focus:ring-2 focus:ring-[#08704b]/15"
+                className={bookingInputClass}
               />
               <p
                 id="seat-availability"
@@ -390,7 +460,7 @@ export default function BookingForm({
                           changePassengerName(index, event.target.value)
                         }
                         required
-                        className="h-11 w-full rounded-sm border border-[#d6ddd9] bg-white px-3 text-sm text-[#18231e] outline-none focus:border-[#08704b] focus:ring-2 focus:ring-[#08704b]/15"
+                        className={bookingInputClass}
                       />
                     </div>
                   ))}
@@ -406,22 +476,13 @@ export default function BookingForm({
                 {formError}
               </p>
             ) : null}
-            {formMessage ? (
-              <p
-                role="status"
-                className="mt-6 border border-[#c8dfd1] bg-[#f1f8f3] px-3 py-2.5 text-sm text-[#315d4a]"
-              >
-                {formMessage}
-              </p>
-            ) : null}
-
             <div className="mt-7 border-t border-[#e7ece8] pt-5">
               <button
                 type="submit"
-                disabled={page.train.remainingSeats === 0}
+                disabled={page.train.remainingSeats === 0 || submitting}
                 className="inline-flex h-11 items-center justify-center rounded-sm bg-[#08704b] px-5 text-sm font-semibold text-white outline-none hover:bg-[#075c3f] focus-visible:ring-2 focus-visible:ring-[#08704b] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Check passenger details
+                {submitting ? "Saving booking..." : "Create booking"}
               </button>
             </div>
           </form>
