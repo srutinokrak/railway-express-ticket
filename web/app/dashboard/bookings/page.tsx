@@ -1,5 +1,5 @@
 import ComingSoon from "@/components/dashboard/coming-soon"
-import BookingDataLogger from "@/components/dashboard/booking-data-logger"
+import PassengerBookingList from "@/components/dashboard/passenger-booking-list"
 import { requireDashboardRole } from "@/lib/dashboard-session"
 import { USER_ROLES } from "@/lib/roles"
 
@@ -27,10 +27,9 @@ export default async function BookingsPage() {
         My bookings
       </h1>
       <p className="mt-3 text-sm leading-6 text-[#667389]">
-        For now, your booking data is loaded for development debugging and
-        logged to the browser console.
+        Your confirmed bookings, passenger details, and payment information.
       </p>
-      <BookingDataLogger />
+      <PassengerBookingList />
     </section>
   )
 }
