@@ -3,6 +3,7 @@ import { describe, it } from "node:test"
 
 import {
   BookingSubmissionError,
+  type BookingListQuery,
   type BookingRecord,
   type BookingRepository,
   type CheckoutAdapter,
@@ -49,8 +50,16 @@ function createHarness(remainingSeats = 85) {
   const savedRecords = new Map<string, BookingRecord>()
   const calls = { checkout: 0, insert: 0 }
   let trainFareAmountMinor = train.fare.amountMinor
+  let lastBookingListQuery: BookingListQuery | undefined
 
   const repository: BookingRepository = {
+    async listBookings(query) {
+      lastBookingListQuery = query
+      const bookings = [...savedRecords.values()].filter(
+        (record) => !query.userId || record.userId === query.userId
+      )
+      return { bookings, totalItems: bookings.length }
+    },
     async findById(id) {
       return savedRecords.get(id) ?? null
     },
@@ -112,6 +121,12 @@ function createHarness(remainingSeats = 85) {
   return {
     service,
     calls,
+    seedBooking(record: BookingRecord) {
+      savedRecords.set(record.id, record)
+    },
+    getLastBookingListQuery() {
+      return lastBookingListQuery
+    },
     setTrainFare(amountMinor: number) {
       trainFareAmountMinor = amountMinor
     },
@@ -224,5 +239,42 @@ describe("booking submission application service", () => {
         error instanceof BookingSubmissionError && error.code === "NOT_FOUND"
     )
     assert.deepEqual(calls, { checkout: 0, insert: 1 })
+  })
+
+  it("scopes passenger booking lists to the authenticated user", async () => {
+    const {
+      service,
+      seedBooking,
+      getLastBookingListQuery,
+    } = createHarness()
+    const ownBooking = await service.createBooking(
+      "user-1",
+      idempotencyKey,
+      input
+    )
+    seedBooking({
+      ...ownBooking.booking,
+      id: "691f1d10bf77a2001a4b0002",
+      userId: "user-2",
+      providerTransactionId: "txn_other_user",
+      idempotencyKey: "another-idempotency-key",
+      requestFingerprint: "another-fingerprint",
+      checkout: null,
+      updatedAt: ownBooking.booking.createdAt,
+    })
+
+    const result = await service.listBookings("user-1", false, {
+      userId: "user-2",
+      page: 1,
+      pageSize: 20,
+      sort: "createdAt:desc",
+    })
+
+    assert.deepEqual(
+      result.bookings.map((booking) => booking.id),
+      [ownBooking.booking.id]
+    )
+    assert.equal(getLastBookingListQuery()?.userId, "user-1")
+    assert.equal(result.pagination.totalItems, 1)
   })
 })

@@ -7,6 +7,7 @@ import {
   type Booking,
   type BookingCheckout,
   type BookingCustomerDetails,
+  type BookingListQuery,
   type BookingRecord,
   type BookingRepository,
   type CheckoutAdapter,
@@ -44,6 +45,9 @@ function toBooking(record: {
   tickets: Booking["tickets"]
   amountDue: Booking["amountDue"]
   createdAt: Date
+  bookingReference?: Booking["bookingReference"]
+  totalPaid?: Booking["totalPaid"]
+  confirmedAt?: Booking["confirmedAt"]
 }): Booking {
   return {
     id: record.id,
@@ -53,6 +57,13 @@ function toBooking(record: {
     quantity: record.quantity,
     tickets: record.tickets,
     amountDue: record.amountDue,
+    ...(record.bookingReference !== undefined
+      ? { bookingReference: record.bookingReference }
+      : {}),
+    ...(record.totalPaid !== undefined ? { totalPaid: record.totalPaid } : {}),
+    ...(record.confirmedAt !== undefined
+      ? { confirmedAt: record.confirmedAt }
+      : {}),
     createdAt: record.createdAt,
   }
 }
@@ -93,6 +104,29 @@ export function createBookingApplicationService(
   }
 
   return {
+    async listBookings(
+      userId: string,
+      canReadAny: boolean,
+      query: BookingListQuery
+    ) {
+      const result = await repository.listBookings({
+        ...query,
+        userId: canReadAny ? query.userId : userId,
+      })
+      const totalPages = Math.ceil(result.totalItems / query.pageSize)
+
+      return {
+        bookings: result.bookings.map(toBooking),
+        pagination: {
+          page: query.page,
+          pageSize: query.pageSize,
+          totalItems: result.totalItems,
+          totalPages,
+          hasNext: query.page < totalPages,
+        },
+      }
+    },
+
     async createBooking(
       userId: string,
       idempotencyKey: string,

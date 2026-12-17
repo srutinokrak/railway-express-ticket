@@ -3,12 +3,15 @@ import {
   ObjectId,
   type Collection,
   type Document,
+  type Filter,
 } from "mongodb"
 
 import { db } from "../../config/db.ts"
 import {
   IdempotencyKeyAlreadyExists,
   type BookingCheckout,
+  type BookingListQuery,
+  type BookingListResult,
   type BookingMoney,
   type BookingRecord,
   type BookingRepository,
@@ -26,7 +29,10 @@ interface BookingDocument extends Document {
   quantity: number
   tickets: Array<{ passengerName: string }>
   amountDue?: BookingMoney
+  bookingReference?: string | null
+  totalPaid?: BookingMoney | null
   checkout: BookingCheckout | null
+  confirmedAt?: Date | null
   createdAt: Date
   updatedAt: Date
 }
@@ -46,6 +52,10 @@ async function ensureIndexes() {
       bookingCollection.createIndex(
         { userId: 1, idempotencyKey: 1 },
         { unique: true, name: "booking_user_idempotency_unique" }
+      ),
+      bookingCollection.createIndex(
+        { userId: 1, createdAt: -1 },
+        { name: "booking_user_created_at" }
       ),
     ])
       .then(() => undefined)
@@ -75,6 +85,15 @@ function toRecord(document: BookingDocument): BookingRecord {
     quantity: document.quantity,
     tickets: document.tickets,
     amountDue,
+    ...(document.bookingReference !== undefined
+      ? { bookingReference: document.bookingReference }
+      : {}),
+    ...(document.totalPaid !== undefined
+      ? { totalPaid: document.totalPaid }
+      : {}),
+    ...(document.confirmedAt !== undefined
+      ? { confirmedAt: document.confirmedAt }
+      : {}),
     checkout: document.checkout ?? null,
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
@@ -82,6 +101,41 @@ function toRecord(document: BookingDocument): BookingRecord {
 }
 
 export const bookingRepository: BookingRepository = {
+  async listBookings(query: BookingListQuery): Promise<BookingListResult> {
+    await ensureIndexes()
+
+    const filter: Filter<BookingDocument> = {}
+    if (query.userId) filter.userId = query.userId
+    if (query.status) filter.status = query.status
+    if (query.trainId) filter.trainId = new ObjectId(query.trainId)
+
+    const createdAt: { $gte?: Date; $lt?: Date } = {}
+    if (query.fromDate) createdAt.$gte = query.fromDate
+    if (query.toDateExclusive) createdAt.$lt = query.toDateExclusive
+    if (Object.keys(createdAt).length > 0) filter.createdAt = createdAt
+
+    const sort: Record<string, 1 | -1> =
+      query.sort === "createdAt:asc"
+        ? { createdAt: 1 as const }
+        : query.sort === "confirmedAt:desc"
+          ? { confirmedAt: -1 as const }
+          : { createdAt: -1 as const }
+    const [documents, totalItems] = await Promise.all([
+      bookingCollection
+        .find(filter)
+        .sort(sort)
+        .skip((query.page - 1) * query.pageSize)
+        .limit(query.pageSize)
+        .toArray(),
+      bookingCollection.countDocuments(filter),
+    ])
+
+    return {
+      bookings: documents.map(toRecord),
+      totalItems,
+    }
+  },
+
   async findById(bookingId) {
     if (!ObjectId.isValid(bookingId)) return null
     await ensureIndexes()

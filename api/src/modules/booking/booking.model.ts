@@ -34,6 +34,9 @@ export interface Booking {
   quantity: number
   tickets: BookingTicket[]
   amountDue: BookingMoney
+  bookingReference?: string | null
+  totalPaid?: BookingMoney | null
+  confirmedAt?: Date | null
   createdAt: Date
 }
 
@@ -43,6 +46,27 @@ export interface BookingRecord extends Booking {
   requestFingerprint: string
   checkout: BookingCheckout | null
   updatedAt: Date
+}
+
+export type BookingSort =
+  | "createdAt:desc"
+  | "createdAt:asc"
+  | "confirmedAt:desc"
+
+export interface BookingListQuery {
+  status?: BookingStatus
+  trainId?: string
+  fromDate?: Date
+  toDateExclusive?: Date
+  userId?: string
+  page: number
+  pageSize: number
+  sort: BookingSort
+}
+
+export interface BookingListResult {
+  bookings: BookingRecord[]
+  totalItems: number
 }
 
 export interface NewPendingBooking {
@@ -75,6 +99,7 @@ export interface CreateBookingInput {
 }
 
 export interface BookingRepository {
+  listBookings(query: BookingListQuery): Promise<BookingListResult>
   findById(bookingId: string): Promise<BookingRecord | null>
   findByIdempotencyKey(
     userId: string,

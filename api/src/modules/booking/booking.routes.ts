@@ -16,6 +16,7 @@ const requireBookingReader = createRequireBookingReader((headers) =>
   auth.api.getSession({ headers })
 )
 
+bookingRouter.get("/", requireBookingReader, bookingController.listBookings)
 bookingRouter.get(
   "/:bookingId",
   requireBookingReader,

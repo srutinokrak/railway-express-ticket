@@ -4,11 +4,42 @@ import type { Request, Response } from "express"
 import { bookingService } from "../../application/booking/index.ts"
 import { sendData, sendError } from "../../platform/http-response.ts"
 import {
+  type Booking,
   BookingSubmissionError,
   PAID_UNCONFIRMED_REFUND_NOTICE,
 } from "./booking.model.ts"
 
 const bookingIdSchema = z.string().regex(/^[a-f\d]{24}$/i)
+const dhakaDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isValidDhakaDate, "Expected a valid YYYY-MM-DD date.")
+
+const listBookingsQuerySchema = z
+  .object({
+    status: z
+      .enum(["PENDING_PAYMENT", "CONFIRMED", "PAID_UNCONFIRMED"])
+      .optional(),
+    trainId: bookingIdSchema.optional(),
+    fromDate: dhakaDateSchema.optional(),
+    toDate: dhakaDateSchema.optional(),
+    userId: z.string().trim().min(1).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    sort: z
+      .enum(["createdAt:desc", "createdAt:asc", "confirmedAt:desc"])
+      .default("createdAt:desc"),
+  })
+  .strict()
+  .superRefine((query, context) => {
+    if (query.fromDate && query.toDate && query.fromDate > query.toDate) {
+      context.addIssue({
+        code: "custom",
+        path: ["fromDate"],
+        message: "fromDate must not be after toDate.",
+      })
+    }
+  })
 
 const bookingRequestSchema = z
   .object({
@@ -61,6 +92,40 @@ function requestIssues(error: z.ZodError) {
   }))
 }
 
+function isValidDhakaDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return false
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(Date.UTC(year, month - 1, day))
+
+  return (
+    year > 0 &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
+
+function dhakaDayStart(value: string) {
+  return new Date(`${value}T00:00:00.000+06:00`)
+}
+
+function serializeBooking(booking: Booking) {
+  return {
+    ...booking,
+    createdAt: booking.createdAt.toISOString(),
+    ...(booking.confirmedAt !== undefined
+      ? { confirmedAt: booking.confirmedAt?.toISOString() ?? null }
+      : {}),
+    ...(booking.status === "PAID_UNCONFIRMED"
+      ? { refundNotice: PAID_UNCONFIRMED_REFUND_NOTICE }
+      : {}),
+  }
+}
+
 function passengerContext(value: unknown): value is {
   id: string
   name: string
@@ -109,6 +174,85 @@ function requirePassengerContext(response: Response) {
   return null
 }
 
+async function listBookings(request: Request, response: Response) {
+  const query = listBookingsQuerySchema.safeParse(request.query)
+  if (!query.success) {
+    sendError(
+      response,
+      400,
+      "VALIDATION_ERROR",
+      "Booking filters are invalid.",
+      requestIssues(query.error)
+    )
+    return
+  }
+
+  const reader = response.locals.bookingReader
+  if (
+    typeof reader !== "object" ||
+    reader === null ||
+    typeof reader.id !== "string" ||
+    (reader.role !== "PASSENGER" &&
+      reader.role !== "OPERATOR" &&
+      reader.role !== "ADMIN")
+  ) {
+    const requestId = sendError(
+      response,
+      500,
+      "INTERNAL_ERROR",
+      "The current account could not be verified."
+    )
+    console.error(`Booking list has no authorized session (${requestId}).`)
+    return
+  }
+
+  if (reader.role === "PASSENGER" && query.data.userId) {
+    sendError(
+      response,
+      403,
+      "FORBIDDEN",
+      "Passengers cannot filter bookings by user id."
+    )
+    return
+  }
+
+  const fromDate = query.data.fromDate
+    ? dhakaDayStart(query.data.fromDate)
+    : undefined
+  const toDateExclusive = query.data.toDate
+    ? new Date(dhakaDayStart(query.data.toDate).getTime() + 24 * 60 * 60 * 1000)
+    : undefined
+
+  try {
+    const result = await bookingService.listBookings(
+      reader.id,
+      reader.role !== "PASSENGER",
+      {
+        ...(query.data.status ? { status: query.data.status } : {}),
+        ...(query.data.trainId ? { trainId: query.data.trainId } : {}),
+        ...(fromDate ? { fromDate } : {}),
+        ...(toDateExclusive ? { toDateExclusive } : {}),
+        ...(query.data.userId ? { userId: query.data.userId } : {}),
+        page: query.data.page,
+        pageSize: query.data.pageSize,
+        sort: query.data.sort,
+      }
+    )
+    sendData(response, 200, {
+      data: result.bookings.map(serializeBooking),
+      pagination: result.pagination,
+    })
+  } catch (error) {
+    const requestId = sendError(
+      response,
+      500,
+      "INTERNAL_ERROR",
+      "Could not load bookings."
+    )
+    console.error(`Booking list failed (${requestId}).`, error)
+  }
+}
+
 async function getBooking(request: Request, response: Response) {
   const bookingId = bookingIdSchema.safeParse(request.params.bookingId)
   if (!bookingId.success) {
@@ -145,13 +289,7 @@ async function getBooking(request: Request, response: Response) {
       sendError(response, 404, "NOT_FOUND", "Booking not found.")
       return
     }
-    sendData(response, 200, {
-      ...booking,
-      createdAt: booking.createdAt.toISOString(),
-      ...(booking.status === "PAID_UNCONFIRMED"
-        ? { refundNotice: PAID_UNCONFIRMED_REFUND_NOTICE }
-        : {}),
-    })
+    sendData(response, 200, serializeBooking(booking))
   } catch (error) {
     const requestId = sendError(
       response,
@@ -277,4 +415,4 @@ async function startCheckout(request: Request, response: Response) {
   }
 }
 
-export default { createBooking, getBooking, startCheckout }
+export default { createBooking, getBooking, listBookings, startCheckout }
